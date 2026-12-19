@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fantasy Football Sentiment Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        margin: 0;
+        background: #0f172a;
+        color: #f8fafc;
+        padding: 24px;
+      }
+      .container {
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin-top: 0;
+        font-size: 1.8rem;
+      }
+      .controls {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
+      input,
+      select {
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        background: #1e293b;
+        color: #f8fafc;
+        font-size: 0.95rem;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+      .card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 16px;
+      }
+      .card .label {
+        color: #94a3b8;
+        font-size: 0.85rem;
+      }
+      .card .val {
+        font-size: 1.6rem;
+        font-weight: 700;
+        margin-top: 4px;
+      }
+      .chart-box {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 24px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #1e293b;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      th,
+      td {
+        padding: 10px 12px;
+        text-align: left;
+        border-bottom: 1px solid #334155;
+        font-size: 0.9rem;
+      }
+      th {
+        background: #0f172a;
+        color: #94a3b8;
+      }
+      .pos {
+        color: #4ade80;
+        font-weight: 600;
+      }
+      .neg {
+        color: #f87171;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🏈 Fantasy Football Sentiment</h1>
+
+      <div class="controls">
+        <input
+          id="search"
+          type="text"
+          placeholder="Search player or headline..."
+        />
+        <select id="posFilter">
+          <option value="ALL">All Positions</option>
+        </select>
+        <select id="srcFilter">
+          <option value="ALL">All Sources</option>
+        </select>
+      </div>
+
+      <div class="cards">
+        <div class="card">
+          <div class="label">Total Mentions</div>
+          <div class="val" id="mCount">-</div>
+        </div>
+        <div class="card">
+          <div class="label">Unique Players</div>
+          <div class="val" id="mPlayers">-</div>
+        </div>
+        <div class="card">
+          <div class="label">Avg Sentiment</div>
+          <div class="val" id="mAvg">-</div>
+        </div>
+        <div class="card">
+          <div class="label">Sources</div>
+          <div class="val" id="mSources">-</div>
+        </div>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="sourceChart" height="90"></canvas>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Pos</th>
+            <th>Source</th>
+            <th>Score</th>
+            <th>Headline</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr>
+            <td colspan="5">Loading data...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <script>
+      const API_URL =
+        "https://x5wo3tupd6k2llb2rfdmy3ji3m0vtito.lambda-url.us-east-2.on.aws/";
+      let allData = [];
+      let chart = null;
+
+      async function init() {
+        const res = await fetch(API_URL);
+        allData = await res.json();
+
+        const positions = [
+          ...new Set(allData.map((d) => d.position).filter(Boolean)),
+        ].sort();
+        const sources = [
+          ...new Set(allData.map((d) => d.source).filter(Boolean)),
+        ].sort();
+
+        positions.forEach((p) =>
+          document.getElementById("posFilter").add(new Option(p, p)),
+        );
+        sources.forEach((s) =>
+          document.getElementById("srcFilter").add(new Option(s, s)),
+        );
+
+        document.getElementById("search").addEventListener("input", render);
+        document.getElementById("posFilter").addEventListener("change", render);
+        document.getElementById("srcFilter").addEventListener("change", render);
+        render();
+      }
+
+      function render() {
+        const q = document.getElementById("search").value.toLowerCase();
+        const pos = document.getElementById("posFilter").value;
+        const src = document.getElementById("srcFilter").value;
+
+        const rows = allData.filter((d) => {
+          const matchPos = pos === "ALL" || d.position === pos;
+          const matchSrc = src === "ALL" || d.source === src;
+          const matchQ =
+            !q ||
+            (d.player_name || "").toLowerCase().includes(q) ||
+            (d.snippet || "").toLowerCase().includes(q);
+          return matchPos && matchSrc && matchQ;
+        });
+
+        document.getElementById("mCount").textContent = rows.length;
+        document.getElementById("mPlayers").textContent = new Set(
+          rows.map((d) => d.player_name),
+        ).size;
+        document.getElementById("mSources").textContent = new Set(
+          rows.map((d) => d.source),
+        ).size;
+        const avg = rows.length
+          ? rows.reduce((a, b) => a + Number(b.sentiment_score || 0), 0) /
+            rows.length
+          : 0;
+        document.getElementById("mAvg").textContent = avg.toFixed(3);
+
+        // Update Table
+        const tbody = document.getElementById("tableBody");
+        tbody.innerHTML =
+          rows
+            .slice(0, 100)
+            .map((d) => {
+              const s = Number(d.sentiment_score || 0);
+              const cls = s > 0 ? "pos" : s < 0 ? "neg" : "";
+              return `<tr>
+          <td>${d.player_name || ""}</td>
+          <td>${d.position || ""}</td>
+          <td>${d.source || ""}</td>
+          <td class="${cls}">${s.toFixed(3)}</td>
+          <td>${d.snippet || ""}</td>
+        </tr>`;
+            })
+            .join("") || `<tr><td colspan="5">No matching mentions.</td></tr>`;
+
+        // Update Chart (Avg Sentiment by Source)
+        const bySrc = {};
+        rows.forEach((d) => {
+          if (!bySrc[d.source]) bySrc[d.source] = [];
+          bySrc[d.source].push(Number(d.sentiment_score || 0));
+        });
+        const labels = Object.keys(bySrc);
+        const values = labels.map(
+          (k) => bySrc[k].reduce((a, b) => a + b, 0) / bySrc[k].length,
+        );
+
+        if (chart) chart.destroy();
+        chart = new Chart(document.getElementById("sourceChart"), {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Avg Sentiment by Source (-1 to +1)",
+                data: values,
+                backgroundColor: values.map((v) =>
+                  v >= 0 ? "#4ade80" : "#f87171",
+                ),
+              },
+            ],
+          },
+          options: {
+            scales: {
+              y: { min: -1, max: 1, ticks: { color: "#cbd5e1" } },
+              x: { ticks: { color: "#cbd5e1" } },
+            },
+            plugins: { legend: { labels: { color: "#f8fafc" } } },
+          },
+        });
+      }
+
+      init();
+    </script>
+  </body>
+</html>
