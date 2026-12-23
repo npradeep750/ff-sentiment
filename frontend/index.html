@@ -3,265 +3,982 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fantasy Football Sentiment Dashboard</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <title>Fantasy Football Sentiment</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <style>
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      :root {
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --surface-hover: #273549;
+        --border: #334155;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --green: #22c55e;
+        --red: #ef4444;
+        --blue: #3b82f6;
+        --amber: #f59e0b;
+        --purple: #a855f7;
+      }
+
+      * {
+        box-sizing: border-box;
         margin: 0;
-        background: #0f172a;
-        color: #f8fafc;
-        padding: 24px;
+        padding: 0;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        padding: 24px 20px 60px;
       }
       .container {
-        max-width: 1100px;
+        max-width: 1200px;
         margin: 0 auto;
       }
-      h1 {
-        margin-top: 0;
-        font-size: 1.8rem;
-      }
-      .controls {
+
+      header {
         display: flex;
-        gap: 12px;
         flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
         margin-bottom: 20px;
       }
-      input,
-      select {
-        padding: 8px 12px;
-        border-radius: 6px;
-        border: 1px solid #334155;
-        background: #1e293b;
-        color: #f8fafc;
-        font-size: 0.95rem;
-      }
-      .cards {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 12px;
-        margin-bottom: 24px;
-      }
-      .card {
-        background: #1e293b;
-        border: 1px solid #334155;
-        border-radius: 8px;
-        padding: 16px;
-      }
-      .card .label {
-        color: #94a3b8;
-        font-size: 0.85rem;
-      }
-      .card .val {
+      h1 {
         font-size: 1.6rem;
         font-weight: 700;
-        margin-top: 4px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
-      .chart-box {
-        background: #1e293b;
-        border: 1px solid #334155;
-        border-radius: 8px;
+      .sync-badge {
+        font-size: 0.8rem;
+        color: var(--muted);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 6px 12px;
+        border-radius: 999px;
+      }
+
+      /* KPI Strip */
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 14px;
+        margin-bottom: 22px;
+      }
+      .kpi-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
         padding: 16px;
-        margin-bottom: 24px;
+        cursor: default;
+      }
+      .kpi-card.clickable {
+        cursor: pointer;
+        transition: border-color 0.15s;
+      }
+      .kpi-card.clickable:hover {
+        border-color: var(--blue);
+      }
+      .kpi-label {
+        font-size: 0.78rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-bottom: 6px;
+      }
+      .kpi-value {
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+      .kpi-sub {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      /* Charts Grid */
+      .charts-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 14px;
+        margin-bottom: 22px;
+      }
+      @media (max-width: 820px) {
+        .charts-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .card-title {
+        font-size: 0.9rem;
+        font-weight: 600;
+        margin-bottom: 10px;
+        color: var(--muted);
+      }
+      .chart-wrap {
+        position: relative;
+        height: 240px;
+      }
+
+      /* Controls Bar */
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px;
+      }
+      input[type="text"],
+      select {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 0.9rem;
+      }
+      input[type="text"] {
+        flex: 1;
+        min-width: 200px;
+      }
+      .pos-tabs {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .pos-btn {
+        background: var(--bg);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 7px 12px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .pos-btn.active {
+        background: var(--blue);
+        color: #fff;
+        border-color: var(--blue);
+      }
+      .toggle-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.82rem;
+        color: var(--muted);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      /* Table */
+      .table-wrap {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow-x: auto;
       }
       table {
         width: 100%;
         border-collapse: collapse;
-        background: #1e293b;
-        border-radius: 8px;
-        overflow: hidden;
+        min-width: 720px;
       }
       th,
       td {
-        padding: 10px 12px;
+        padding: 12px 14px;
         text-align: left;
-        border-bottom: 1px solid #334155;
-        font-size: 0.9rem;
+        border-bottom: 1px solid var(--border);
       }
       th {
-        background: #0f172a;
-        color: #94a3b8;
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        user-select: none;
+        cursor: pointer;
+        white-space: nowrap;
       }
-      .pos {
-        color: #4ade80;
+      th:hover {
+        color: var(--text);
+      }
+      tbody tr {
+        cursor: pointer;
+        transition: background 0.12s;
+      }
+      tbody tr:hover {
+        background: var(--surface-hover);
+      }
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .rank-cell {
+        font-weight: 700;
+        color: var(--muted);
+        width: 52px;
+      }
+      .player-name {
         font-weight: 600;
       }
-      .neg {
-        color: #f87171;
+      .pos-badge {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 6px;
+        margin-left: 6px;
+      }
+      .pos-QB {
+        background: rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+      }
+      .pos-RB {
+        background: rgba(34, 197, 94, 0.2);
+        color: #86efac;
+      }
+      .pos-WR {
+        background: rgba(59, 130, 246, 0.2);
+        color: #93c5fd;
+      }
+      .pos-TE {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fcd34d;
+      }
+      .pos-DEFAULT {
+        background: rgba(148, 163, 184, 0.2);
+        color: #cbd5e1;
+      }
+
+      /* Diverging Sentiment Bar */
+      .score-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .score-num {
+        font-weight: 700;
+        width: 54px;
+        font-variant-numeric: tabular-nums;
+      }
+      .score-pos {
+        color: var(--green);
+      }
+      .score-neg {
+        color: var(--red);
+      }
+      .score-neu {
+        color: var(--muted);
+      }
+      .bar-track {
+        position: relative;
+        width: 110px;
+        height: 8px;
+        background: var(--bg);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .bar-center {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: var(--border);
+      }
+      .bar-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 999px;
+      }
+
+      .delta-pos {
+        color: var(--green);
+        font-size: 0.8rem;
         font-weight: 600;
+      }
+      .delta-neg {
+        color: var(--red);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
+      .pill {
+        display: inline-block;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        text-transform: capitalize;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+      .conf-high {
+        color: #86efac;
+        border-color: rgba(34, 197, 94, 0.4);
+      }
+      .conf-medium {
+        color: #fcd34d;
+        border-color: rgba(245, 158, 11, 0.4);
+      }
+      .conf-low {
+        color: #fca5a5;
+        border-color: rgba(239, 68, 68, 0.4);
+      }
+
+      /* Drawer */
+      .drawer-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        z-index: 40;
+      }
+      .drawer-backdrop.open {
+        display: block;
+      }
+      .drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: min(520px, 100vw);
+        height: 100vh;
+        background: var(--surface);
+        border-left: 1px solid var(--border);
+        z-index: 50;
+        padding: 22px;
+        overflow-y: auto;
+        transform: translateX(100%);
+        transition: transform 0.2s ease;
+      }
+      .drawer.open {
+        transform: translateX(0);
+      }
+      .drawer-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 16px;
+      }
+      .close-btn {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      .drawer-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      .d-stat {
+        background: var(--bg);
+        border-radius: 8px;
+        padding: 10px;
+        text-align: center;
+      }
+      .d-stat-label {
+        font-size: 0.72rem;
+        color: var(--muted);
+      }
+      .d-stat-val {
+        font-size: 1.05rem;
+        font-weight: 700;
+        margin-top: 2px;
+      }
+
+      .mention-card {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+      .mention-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .mention-snippet {
+        font-size: 0.9rem;
+        margin-bottom: 6px;
+      }
+      .mention-reason {
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        border-left: 2px solid var(--blue);
+        padding-left: 8px;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 36px;
+        color: var(--muted);
       }
     </style>
   </head>
   <body>
     <div class="container">
-      <h1>🏈 Fantasy Football Sentiment</h1>
+      <header>
+        <h1>Fantasy Football Sentiment</h1>
+        <div class="sync-badge" id="syncBadge">Loading latest data...</div>
+      </header>
 
+      <!-- KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Players Tracked</div>
+          <div class="kpi-value" id="kpiPlayers">—</div>
+          <div class="kpi-sub" id="kpiMentions">— total mentions</div>
+        </div>
+        <div class="kpi-card clickable" id="cardRiser">
+          <div class="kpi-label">Biggest Riser</div>
+          <div class="kpi-value score-pos" id="kpiRiserName">—</div>
+          <div class="kpi-sub" id="kpiRiserSub">—</div>
+        </div>
+        <div class="kpi-card clickable" id="cardFaller">
+          <div class="kpi-label">Biggest Faller</div>
+          <div class="kpi-value score-neg" id="kpiFallerName">—</div>
+          <div class="kpi-sub" id="kpiFallerSub">—</div>
+        </div>
+        <div class="kpi-card clickable" id="cardTalked">
+          <div class="kpi-label">Most Talked About</div>
+          <div class="kpi-value" id="kpiTalkedName">—</div>
+          <div class="kpi-sub" id="kpiTalkedSub">—</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-title">
+            Sentiment vs. Mention Volume (click a dot for details)
+          </div>
+          <div class="chart-wrap"><canvas id="scatterChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Top Categories</div>
+          <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Controls -->
       <div class="controls">
         <input
-          id="search"
           type="text"
-          placeholder="Search player or headline..."
+          id="searchInput"
+          placeholder="Search player or keyword..."
         />
-        <select id="posFilter">
-          <option value="ALL">All Positions</option>
+        <div class="pos-tabs" id="posTabs">
+          <button class="pos-btn active" data-pos="ALL">ALL</button>
+          <button class="pos-btn" data-pos="QB">QB</button>
+          <button class="pos-btn" data-pos="RB">RB</button>
+          <button class="pos-btn" data-pos="WR">WR</button>
+          <button class="pos-btn" data-pos="TE">TE</button>
+        </div>
+        <select id="catFilter">
+          <option value="ALL">All Categories</option>
+          <option value="performance">Performance</option>
+          <option value="usage">Usage</option>
+          <option value="injury">Injury</option>
+          <option value="trade">Trade</option>
+          <option value="rumor">Rumor</option>
         </select>
-        <select id="srcFilter">
-          <option value="ALL">All Sources</option>
+        <select id="sortSelect">
+          <option value="score_desc">Highest Sentiment</option>
+          <option value="score_asc">Lowest Sentiment</option>
+          <option value="mentions_desc">Most Mentioned</option>
+          <option value="recent_desc">Most Recent</option>
         </select>
+        <label class="toggle-label">
+          <input type="checkbox" id="highConfOnly" /> High confidence only
+        </label>
       </div>
 
-      <div class="cards">
-        <div class="card">
-          <div class="label">Total Mentions</div>
-          <div class="val" id="mCount">-</div>
+      <!-- Rankings Table -->
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Player</th>
+              <th>Avg Sentiment</th>
+              <th>Trend</th>
+              <th>Mentions</th>
+              <th>Category</th>
+              <th>Confidence</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr>
+              <td colspan="7" class="empty-state">Loading rankings...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Drill-down Drawer -->
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    <div class="drawer" id="drawer">
+      <div class="drawer-header">
+        <div>
+          <h2 id="dName" style="font-size: 1.3rem"></h2>
+          <div
+            id="dMeta"
+            style="font-size: 0.85rem; color: var(--muted); margin-top: 2px"
+          ></div>
         </div>
-        <div class="card">
-          <div class="label">Unique Players</div>
-          <div class="val" id="mPlayers">-</div>
+        <button class="close-btn" id="closeDrawer">Close</button>
+      </div>
+      <div class="drawer-stats">
+        <div class="d-stat">
+          <div class="d-stat-label">Rank</div>
+          <div class="d-stat-val" id="dRank"></div>
         </div>
-        <div class="card">
-          <div class="label">Avg Sentiment</div>
-          <div class="val" id="mAvg">-</div>
+        <div class="d-stat">
+          <div class="d-stat-label">Avg Score</div>
+          <div class="d-stat-val" id="dScore"></div>
         </div>
-        <div class="card">
-          <div class="label">Sources</div>
-          <div class="val" id="mSources">-</div>
+        <div class="d-stat">
+          <div class="d-stat-label">Mentions</div>
+          <div class="d-stat-val" id="dMentions"></div>
         </div>
       </div>
-
-      <div class="chart-box">
-        <canvas id="sourceChart" height="90"></canvas>
+      <div class="card" style="margin-bottom: 16px">
+        <div class="card-title">Sentiment Over Time</div>
+        <div style="height: 170px; position: relative">
+          <canvas id="trendChart"></canvas>
+        </div>
       </div>
-
-      <table>
-        <thead>
-          <tr>
-            <th>Player</th>
-            <th>Pos</th>
-            <th>Source</th>
-            <th>Score</th>
-            <th>Headline</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody">
-          <tr>
-            <td colspan="5">Loading data...</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="card-title" style="margin-bottom: 8px">Recent Mentions</div>
+      <div id="dMentionList"></div>
     </div>
 
     <script>
       const API_URL =
         "https://x5wo3tupd6k2llb2rfdmy3ji3m0vtito.lambda-url.us-east-2.on.aws/";
-      let allData = [];
-      let chart = null;
 
-      async function init() {
-        const res = await fetch(API_URL);
-        allData = await res.json();
+      let allPlayers = [];
+      let summary = {};
+      let selectedPos = "ALL";
+      let scatterChart = null;
+      let categoryChart = null;
+      let trendChart = null;
 
-        const positions = [
-          ...new Set(allData.map((d) => d.position).filter(Boolean)),
-        ].sort();
-        const sources = [
-          ...new Set(allData.map((d) => d.source).filter(Boolean)),
-        ].sort();
-
-        positions.forEach((p) =>
-          document.getElementById("posFilter").add(new Option(p, p)),
-        );
-        sources.forEach((s) =>
-          document.getElementById("srcFilter").add(new Option(s, s)),
-        );
-
-        document.getElementById("search").addEventListener("input", render);
-        document.getElementById("posFilter").addEventListener("change", render);
-        document.getElementById("srcFilter").addEventListener("change", render);
-        render();
+      function fmtScore(s) {
+        const n = Number(s || 0);
+        return (n > 0 ? "+" : "") + n.toFixed(3);
       }
 
-      function render() {
-        const q = document.getElementById("search").value.toLowerCase();
-        const pos = document.getElementById("posFilter").value;
-        const src = document.getElementById("srcFilter").value;
+      function scoreClass(s) {
+        if (s > 0.05) return "score-pos";
+        if (s < -0.05) return "score-neg";
+        return "score-neu";
+      }
 
-        const rows = allData.filter((d) => {
-          const matchPos = pos === "ALL" || d.position === pos;
-          const matchSrc = src === "ALL" || d.source === src;
-          const matchQ =
-            !q ||
-            (d.player_name || "").toLowerCase().includes(q) ||
-            (d.snippet || "").toLowerCase().includes(q);
-          return matchPos && matchSrc && matchQ;
+      function posBadgeClass(pos) {
+        return ["QB", "RB", "WR", "TE"].includes(pos)
+          ? `pos-${pos}`
+          : "pos-DEFAULT";
+      }
+
+      function timeAgo(iso) {
+        if (!iso) return "";
+        const diffMs = Date.now() - new Date(iso).getTime();
+        const mins = Math.floor(diffMs / 60000);
+        if (mins < 1) return "just now";
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ago`;
+        return `${Math.floor(hrs / 24)}d ago`;
+      }
+
+      function renderBar(score) {
+        const clamped = Math.max(-1, Math.min(1, Number(score || 0)));
+        const pct = Math.abs(clamped) * 50;
+        const color = clamped >= 0 ? "var(--green)" : "var(--red)";
+        const style =
+          clamped >= 0
+            ? `left:50%;width:${pct}%;background:${color};`
+            : `right:50%;width:${pct}%;background:${color};`;
+        return `<div class="bar-track"><div class="bar-center"></div><div class="bar-fill" style="${style}"></div></div>`;
+      }
+
+      function renderSummary() {
+        document.getElementById("kpiPlayers").textContent =
+          summary.total_players ?? allPlayers.length;
+        document.getElementById("kpiMentions").textContent =
+          `${summary.total_mentions ?? 0} total mentions`;
+        document.getElementById("syncBadge").textContent = summary.last_updated
+          ? `Last synced ${timeAgo(summary.last_updated)}`
+          : "Synced";
+
+        const riser = summary.biggest_riser;
+        if (riser) {
+          document.getElementById("kpiRiserName").textContent =
+            riser.player_name;
+          document.getElementById("kpiRiserSub").textContent =
+            `${riser.position || ""} · ${fmtScore(riser.avg_score)}`;
+          document.getElementById("cardRiser").onclick = () =>
+            openDrawerById(riser.player_id);
+        }
+
+        const faller = summary.biggest_faller;
+        if (faller) {
+          document.getElementById("kpiFallerName").textContent =
+            faller.player_name;
+          document.getElementById("kpiFallerSub").textContent =
+            `${faller.position || ""} · ${fmtScore(faller.avg_score)}`;
+          document.getElementById("cardFaller").onclick = () =>
+            openDrawerById(faller.player_id);
+        }
+
+        const talked = summary.most_talked_about;
+        if (talked) {
+          document.getElementById("kpiTalkedName").textContent =
+            talked.player_name;
+          document.getElementById("kpiTalkedSub").textContent =
+            `${talked.mention_count} mentions · ${fmtScore(talked.avg_score)}`;
+          document.getElementById("cardTalked").onclick = () =>
+            openDrawerById(talked.player_id);
+        }
+      }
+
+      function getFilteredPlayers() {
+        const q = document
+          .getElementById("searchInput")
+          .value.trim()
+          .toLowerCase();
+        const cat = document.getElementById("catFilter").value;
+        const sort = document.getElementById("sortSelect").value;
+        const highConf = document.getElementById("highConfOnly").checked;
+
+        let list = allPlayers.filter((p) => {
+          if (selectedPos !== "ALL" && p.position !== selectedPos) return false;
+          if (cat !== "ALL" && p.top_category !== cat) return false;
+          if (highConf && p.avg_confidence !== "high") return false;
+          if (q) {
+            const inName = (p.player_name || "").toLowerCase().includes(q);
+            const inMentions = (p.mentions || []).some(
+              (m) =>
+                (m.snippet || "").toLowerCase().includes(q) ||
+                (m.reason || "").toLowerCase().includes(q),
+            );
+            if (!inName && !inMentions) return false;
+          }
+          return true;
         });
 
-        document.getElementById("mCount").textContent = rows.length;
-        document.getElementById("mPlayers").textContent = new Set(
-          rows.map((d) => d.player_name),
-        ).size;
-        document.getElementById("mSources").textContent = new Set(
-          rows.map((d) => d.source),
-        ).size;
-        const avg = rows.length
-          ? rows.reduce((a, b) => a + Number(b.sentiment_score || 0), 0) /
-            rows.length
-          : 0;
-        document.getElementById("mAvg").textContent = avg.toFixed(3);
+        list.sort((a, b) => {
+          if (sort === "score_desc")
+            return (
+              b.avg_score - a.avg_score || b.mention_count - a.mention_count
+            );
+          if (sort === "score_asc")
+            return (
+              a.avg_score - b.avg_score || b.mention_count - a.mention_count
+            );
+          if (sort === "mentions_desc")
+            return (
+              b.mention_count - a.mention_count || b.avg_score - a.avg_score
+            );
+          if (sort === "recent_desc")
+            return (b.last_updated || "").localeCompare(a.last_updated || "");
+          return 0;
+        });
 
-        // Update Table
+        return list;
+      }
+
+      function renderTable(list) {
         const tbody = document.getElementById("tableBody");
-        tbody.innerHTML =
-          rows
-            .slice(0, 100)
-            .map((d) => {
-              const s = Number(d.sentiment_score || 0);
-              const cls = s > 0 ? "pos" : s < 0 ? "neg" : "";
-              return `<tr>
-          <td>${d.player_name || ""}</td>
-          <td>${d.position || ""}</td>
-          <td>${d.source || ""}</td>
-          <td class="${cls}">${s.toFixed(3)}</td>
-          <td>${d.snippet || ""}</td>
-        </tr>`;
-            })
-            .join("") || `<tr><td colspan="5">No matching mentions.</td></tr>`;
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No players match your filters.</td></tr>`;
+          return;
+        }
 
-        // Update Chart (Avg Sentiment by Source)
-        const bySrc = {};
-        rows.forEach((d) => {
-          if (!bySrc[d.source]) bySrc[d.source] = [];
-          bySrc[d.source].push(Number(d.sentiment_score || 0));
-        });
-        const labels = Object.keys(bySrc);
-        const values = labels.map(
-          (k) => bySrc[k].reduce((a, b) => a + b, 0) / bySrc[k].length,
-        );
+        tbody.innerHTML = list
+          .map((p, idx) => {
+            const deltaHtml =
+              p.trend_delta == null
+                ? `<span style="color:var(--muted);font-size:0.8rem;">—</span>`
+                : p.trend_delta >= 0
+                  ? `<span class="delta-pos">▲ ${fmtScore(p.trend_delta)}</span>`
+                  : `<span class="delta-neg">▼ ${fmtScore(p.trend_delta)}</span>`;
 
-        if (chart) chart.destroy();
-        chart = new Chart(document.getElementById("sourceChart"), {
-          type: "bar",
+            return `
+          <tr onclick="openDrawerById('${p.player_id}')">
+            <td class="rank-cell">#${p.rank || idx + 1}</td>
+            <td>
+              <span class="player-name">${p.player_name}</span>
+              ${p.position ? `<span class="pos-badge ${posBadgeClass(p.position)}">${p.position}</span>` : ""}
+            </td>
+            <td>
+              <div class="score-wrap">
+                <span class="score-num ${scoreClass(p.avg_score)}">${fmtScore(p.avg_score)}</span>
+                ${renderBar(p.avg_score)}
+              </div>
+            </td>
+            <td>${deltaHtml}</td>
+            <td>${p.mention_count}</td>
+            <td><span class="pill">${p.top_category || "rumor"}</span></td>
+            <td><span class="pill conf-${p.avg_confidence || "medium"}">${p.avg_confidence || "medium"}</span></td>
+          </tr>
+        `;
+          })
+          .join("");
+      }
+
+      function renderCharts(list) {
+        // Scatter: Mentions vs Avg Sentiment
+        const scatterPoints = list.map((p) => ({
+          x: p.mention_count,
+          y: p.avg_score,
+          player: p,
+        }));
+
+        if (scatterChart) scatterChart.destroy();
+        scatterChart = new Chart(document.getElementById("scatterChart"), {
+          type: "scatter",
           data: {
-            labels,
             datasets: [
               {
-                label: "Avg Sentiment by Source (-1 to +1)",
-                data: values,
-                backgroundColor: values.map((v) =>
-                  v >= 0 ? "#4ade80" : "#f87171",
+                label: "Players",
+                data: scatterPoints,
+                backgroundColor: scatterPoints.map((pt) =>
+                  pt.y > 0.05
+                    ? "rgba(34,197,94,0.75)"
+                    : pt.y < -0.05
+                      ? "rgba(239,68,68,0.75)"
+                      : "rgba(148,163,184,0.75)",
                 ),
+                pointRadius: 5,
+                pointHoverRadius: 8,
               },
             ],
           },
           options: {
-            scales: {
-              y: { min: -1, max: 1, ticks: { color: "#cbd5e1" } },
-              x: { ticks: { color: "#cbd5e1" } },
+            responsive: true,
+            maintainAspectRatio: false,
+            onClick: (_, elements) => {
+              if (elements.length) {
+                const p = scatterPoints[elements[0].index].player;
+                openDrawerById(p.player_id);
+              }
             },
-            plugins: { legend: { labels: { color: "#f8fafc" } } },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => {
+                    const p = ctx.raw.player;
+                    return `${p.player_name} (${p.position}): ${fmtScore(p.avg_score)} across ${p.mention_count} mention(s)`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                title: { display: true, text: "Mentions", color: "#94a3b8" },
+                ticks: { color: "#94a3b8", precision: 0 },
+                grid: { color: "#1f2d42" },
+              },
+              y: {
+                min: -1,
+                max: 1,
+                title: {
+                  display: true,
+                  text: "Avg Sentiment",
+                  color: "#94a3b8",
+                },
+                ticks: { color: "#94a3b8" },
+                grid: { color: "#1f2d42" },
+              },
+            },
+          },
+        });
+
+        // Category Doughnut
+        const counts = {};
+        list.forEach((p) => {
+          const c = p.top_category || "rumor";
+          counts[c] = (counts[c] || 0) + 1;
+        });
+        const labels = Object.keys(counts);
+        const values = Object.values(counts);
+
+        if (categoryChart) categoryChart.destroy();
+        categoryChart = new Chart(document.getElementById("categoryChart"), {
+          type: "doughnut",
+          data: {
+            labels: labels.map((l) => l[0].toUpperCase() + l.slice(1)),
+            datasets: [
+              {
+                data: values,
+                backgroundColor: [
+                  "#3b82f6",
+                  "#22c55e",
+                  "#ef4444",
+                  "#f59e0b",
+                  "#a855f7",
+                  "#64748b",
+                ],
+                borderWidth: 0,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: "bottom",
+                labels: { color: "#cbd5e1", boxWidth: 12 },
+              },
+            },
           },
         });
       }
+
+      function openDrawerById(pid) {
+        const p = allPlayers.find((x) => x.player_id === pid);
+        if (!p) return;
+
+        document.getElementById("dName").textContent = p.player_name;
+        document.getElementById("dMeta").textContent =
+          `${p.position || "NFL"} · Updated ${timeAgo(p.last_updated)}`;
+        document.getElementById("dRank").textContent = `#${p.rank}`;
+        const dScoreEl = document.getElementById("dScore");
+        dScoreEl.textContent = fmtScore(p.avg_score);
+        dScoreEl.className = `d-stat-val ${scoreClass(p.avg_score)}`;
+        document.getElementById("dMentions").textContent = p.mention_count;
+
+        const mentions = p.mentions || [];
+        const sortedAsc = [...mentions].reverse();
+        if (trendChart) trendChart.destroy();
+        trendChart = new Chart(document.getElementById("trendChart"), {
+          type: "line",
+          data: {
+            labels: sortedAsc.map((m) =>
+              m.fetched_at ? new Date(m.fetched_at).toLocaleDateString() : "",
+            ),
+            datasets: [
+              {
+                label: "Sentiment",
+                data: sortedAsc.map((m) => m.score),
+                borderColor: "#3b82f6",
+                backgroundColor: "rgba(59,130,246,0.15)",
+                fill: true,
+                tension: 0.25,
+                pointRadius: 4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: "#94a3b8" }, grid: { color: "#1f2d42" } },
+              y: {
+                min: -1,
+                max: 1,
+                ticks: { color: "#94a3b8" },
+                grid: { color: "#1f2d42" },
+              },
+            },
+          },
+        });
+
+        document.getElementById("dMentionList").innerHTML = mentions
+          .map(
+            (m) => `
+        <div class="mention-card">
+          <div class="mention-meta">
+            <span><strong>${(m.source || "news").toUpperCase()}</strong> · ${m.category || "rumor"} · ${timeAgo(m.fetched_at)}</span>
+            <span class="${scoreClass(m.score)}" style="font-weight:700;">${fmtScore(m.score)}</span>
+          </div>
+          <div class="mention-snippet">${m.snippet || "No headline text."}</div>
+          ${m.reason ? `<div class="mention-reason">${m.reason}</div>` : ""}
+        </div>
+      `,
+          )
+          .join("");
+
+        document.getElementById("drawerBackdrop").classList.add("open");
+        document.getElementById("drawer").classList.add("open");
+      }
+
+      function closeDrawer() {
+        document.getElementById("drawerBackdrop").classList.remove("open");
+        document.getElementById("drawer").classList.remove("open");
+      }
+
+      function updateView() {
+        const filtered = getFilteredPlayers();
+        renderTable(filtered);
+        renderCharts(filtered);
+      }
+
+      async function init() {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        summary = data.summary || {};
+        allPlayers = data.players || [];
+        renderSummary();
+        updateView();
+      }
+
+      // Event bindings
+      document
+        .getElementById("searchInput")
+        .addEventListener("input", updateView);
+      document
+        .getElementById("catFilter")
+        .addEventListener("change", updateView);
+      document
+        .getElementById("sortSelect")
+        .addEventListener("change", updateView);
+      document
+        .getElementById("highConfOnly")
+        .addEventListener("change", updateView);
+      document
+        .getElementById("closeDrawer")
+        .addEventListener("click", closeDrawer);
+      document
+        .getElementById("drawerBackdrop")
+        .addEventListener("click", closeDrawer);
+
+      document.querySelectorAll(".pos-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document
+            .querySelectorAll(".pos-btn")
+            .forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          selectedPos = btn.dataset.pos;
+          updateView();
+        });
+      });
 
       init();
     </script>
