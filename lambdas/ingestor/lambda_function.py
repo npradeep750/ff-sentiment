@@ -3,15 +3,16 @@ import html
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
 import boto3
-import time
-import urllib.error
 
 GEMINI_MODELS = [
     "gemini-3.5-flash-lite",  # Fastest free-tier option, less congested
@@ -37,11 +38,9 @@ _load_local_env()
 
 # --- AWS & Gemini Configuration ---
 TABLE_NAME = os.environ.get("TABLE_NAME", "ff_player_sentiment")
-GEMINI_MODEL = "gemini-3.8-flash"
-GEMINI_URL = (
-    f"https://generativelanguage.googleapis.com/v1beta/models/"
-    f"{GEMINI_MODEL}:generateContent"
-)
+SNAPSHOT_BUCKET = os.environ.get("SNAPSHOT_BUCKET", "")
+SNAPSHOT_KEY = os.environ.get("SNAPSHOT_KEY", "data.json")
+MAX_MENTIONS_PER_PLAYER = 10
 
 RSS_FEEDS = {
     "espn_rss": "https://www.espn.com/espn/rss/nfl/news",
@@ -53,14 +52,25 @@ ESPN_NEWS_API = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/news
 SLEEPER_PLAYERS_URL = "https://api.sleeper.app/v1/players/nfl"
 
 VALID_POSITIONS = {"QB", "RB", "WR", "TE"}
-USER_AGENT = "Mozilla/5.0 (compatible; FFSentimentBot/1.0)"
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE_NAME)
+s3 = boto3.client("s3")
 
 # Cached across warm Lambda invocations
 SLEEPER_PLAYERS = {}
 NAME_TO_PLAYER_ID = {}
+
+
+class DecimalEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return float(obj)
+        return super().default(obj)
 
 
 def _http_get_text(url: str, timeout: int = 15) -> str:
@@ -86,7 +96,10 @@ def load_sleeper_players():
         pos = info.get("position")
         if pos not in VALID_POSITIONS or not info.get("active"):
             continue
-        full_name = info.get("full_name") or f"{info.get('first_name', '')} {info.get('last_name', '')}".strip()
+        full_name = (
+            info.get("full_name")
+            or f"{info.get('first_name', '')} {info.get('last_name', '')}".strip()
+        )
         if not full_name:
             continue
 
@@ -100,7 +113,6 @@ def load_sleeper_players():
             "injury_notes": info.get("injury_notes"),
             "depth_chart_order": info.get("depth_chart_order"),
         }
-        # Only index full names >= 5 chars to avoid false positives
         norm = full_name.lower()
         if len(norm) >= 5:
             name_index[norm] = pid
@@ -117,7 +129,6 @@ def _extract_mentions_from_text(source: str, text: str, name_index: dict, player
         if pid in seen_pids:
             continue
         if norm_name in lower:
-            # Ensure whole-word boundary match
             if re.search(rf"\b{re.escape(norm_name)}\b", lower):
                 p = players[pid]
                 found.append({
@@ -162,7 +173,9 @@ def fetch_raw_mentions(players: dict, name_index: dict) -> list:
                     matched = True
 
             if not matched:
-                mentions.extend(_extract_mentions_from_text("espn_api", snippet, name_index, players))
+                mentions.extend(
+                    _extract_mentions_from_text("espn_api", snippet, name_index, players)
+                )
     except Exception as e:
         print(f"ESPN API fetch failed: {e}")
 
@@ -176,11 +189,14 @@ def fetch_raw_mentions(players: dict, name_index: dict) -> list:
                 desc = _clean_text(item.findtext("description", ""))
                 snippet = f"{title} — {desc}" if desc else title
                 if snippet:
-                    mentions.extend(_extract_mentions_from_text(source, snippet, name_index, players))
+                    mentions.extend(
+                        _extract_mentions_from_text(source, snippet, name_index, players)
+                    )
         except Exception as e:
             print(f"RSS fetch failed for {source}: {e}")
 
     return mentions
+
 
 def _call_gemini_json(prompt: str, timeout: int = 30) -> dict:
     api_key = os.environ["GEMINI_API_KEY"]
@@ -224,7 +240,6 @@ def _call_gemini_json(prompt: str, timeout: int = 30) -> dict:
     raise RuntimeError(f"All Gemini models failed. Last error: {last_err}")
 
 
-
 def item_exists(player_id: str, sort_key: str) -> bool:
     resp = table.get_item(
         Key={"player_id": player_id, "timestamp_source": sort_key},
@@ -233,9 +248,9 @@ def item_exists(player_id: str, sort_key: str) -> bool:
     return "Item" in resp
 
 
-def make_sort_key(player_id: str, source: str, text: str, fetched_at: str) -> str:
+def make_sort_key(player_id: str, source: str, text: str) -> str:
     digest = hashlib.sha256(f"{player_id}:{source}:{text}".encode("utf-8")).hexdigest()[:12]
-    return f"{fetched_at}#{source}#{digest}"
+    return f"{source}#{digest}"
 
 
 def run_agentic_scorer(new_items: list, sleeper_players: dict) -> dict:
@@ -288,6 +303,126 @@ def run_agentic_scorer(new_items: list, sleeper_players: dict) -> dict:
     return results
 
 
+def _to_float(val, default=0.0) -> float:
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _build_snapshot_payload() -> dict:
+    """Scan DynamoDB and build the pre-computed JSON payload for the frontend."""
+    items = []
+    resp = table.scan()
+    items.extend(resp.get("Items", []))
+    while "LastEvaluatedKey" in resp:
+        resp = table.scan(ExclusiveStartKey=resp["LastEvaluatedKey"])
+        items.extend(resp.get("Items", []))
+
+    grouped = defaultdict(list)
+    for item in items:
+        grouped[item["player_id"]].append(item)
+
+    players = []
+    last_updated = ""
+    for pid, mentions in grouped.items():
+        mentions.sort(key=lambda m: m.get("fetched_at", ""), reverse=True)
+        latest = mentions[0]
+        if latest.get("fetched_at", "") > last_updated:
+            last_updated = latest.get("fetched_at", "")
+
+        scores = [_to_float(m.get("sentiment_score")) for m in mentions]
+        avg_score = round(sum(scores) / len(scores), 3) if scores else 0.0
+        top_category = Counter(m.get("category", "rumor") for m in mentions).most_common(1)[0][0]
+        has_high_conf = any(m.get("confidence") == "high" for m in mentions)
+
+        players.append({
+            "player_id": pid,
+            "player_name": latest.get("player_name", ""),
+            "position": latest.get("position", ""),
+            "avg_score": avg_score,
+            "mention_count": len(mentions),
+            "top_category": top_category,
+            "has_high_confidence": has_high_conf,
+            "last_fetched_at": latest.get("fetched_at", ""),
+            "mentions": [
+                {
+                    "source": m.get("source", ""),
+                    "snippet": m.get("snippet", ""),
+                    "score": round(_to_float(m.get("sentiment_score")), 3),
+                    "category": m.get("category", "rumor"),
+                    "confidence": m.get("confidence", "medium"),
+                    "reason": m.get("reason", ""),
+                    "fetched_at": m.get("fetched_at", ""),
+                }
+                for m in mentions[:MAX_MENTIONS_PER_PLAYER]
+            ],
+        })
+
+    players.sort(key=lambda p: (p["avg_score"], p["mention_count"]), reverse=True)
+
+    riser = max(players, key=lambda p: p["avg_score"], default=None)
+    faller = min(players, key=lambda p: p["avg_score"], default=None)
+    most_talked = max(players, key=lambda p: p["mention_count"], default=None)
+
+    summary = {
+        "players_tracked": len(players),
+        "total_mentions": len(items),
+        "last_updated": last_updated or datetime.now(timezone.utc).isoformat(),
+        "biggest_riser": (
+            {
+                "player_id": riser["player_id"],
+                "player_name": riser["player_name"],
+                "avg_score": riser["avg_score"],
+            }
+            if riser
+            else None
+        ),
+        "biggest_faller": (
+            {
+                "player_id": faller["player_id"],
+                "player_name": faller["player_name"],
+                "avg_score": faller["avg_score"],
+            }
+            if faller
+            else None
+        ),
+        "most_talked_about": (
+            {
+                "player_id": most_talked["player_id"],
+                "player_name": most_talked["player_name"],
+                "mention_count": most_talked["mention_count"],
+            }
+            if most_talked
+            else None
+        ),
+    }
+
+    return {"summary": summary, "players": players}
+
+
+def write_snapshot_to_s3() -> int:
+    """Upload pre-computed data.json to S3 for instant CloudFront delivery."""
+    if not SNAPSHOT_BUCKET:
+        print("SNAPSHOT_BUCKET not set; skipping S3 snapshot upload.")
+        return 0
+
+    payload = _build_snapshot_payload()
+    body = json.dumps(payload, cls=DecimalEncoder, separators=(",", ":")).encode("utf-8")
+    s3.put_object(
+        Bucket=SNAPSHOT_BUCKET,
+        Key=SNAPSHOT_KEY,
+        Body=body,
+        ContentType="application/json",
+        CacheControl="public, max-age=300",
+    )
+    print(
+        f"Uploaded s3://{SNAPSHOT_BUCKET}/{SNAPSHOT_KEY} "
+        f"({len(body)} bytes, {len(payload['players'])} players)"
+    )
+    return len(body)
+
+
 def lambda_handler(event, context):
     global SLEEPER_PLAYERS, NAME_TO_PLAYER_ID
     fetched_at = datetime.now(timezone.utc).isoformat()
@@ -301,7 +436,7 @@ def lambda_handler(event, context):
     pending = []
     seen_in_run = set()
     for m in raw_mentions:
-        sort_key = make_sort_key(m["player_id"], m["source"], m["snippet"], fetched_at)
+        sort_key = make_sort_key(m["player_id"], m["source"], m["snippet"])
         dedup_id = (m["player_id"], sort_key)
         if dedup_id in seen_in_run:
             continue
@@ -353,7 +488,13 @@ def lambda_handler(event, context):
             )
             written += 1
 
+    snapshot_bytes = write_snapshot_to_s3()
+
     return {
         "statusCode": 200,
-        "body": json.dumps({"pending": len(pending), "written": written}),
+        "body": json.dumps({
+            "pending": len(pending),
+            "written": written,
+            "snapshot_bytes": snapshot_bytes,
+        }),
     }
